@@ -1,0 +1,34 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>라운드 계산서 | 골프비 정산</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#eef3eb;color:#173024;font:16px system-ui,sans-serif}main{width:min(100% - 32px,650px);margin:36px auto}header{padding:0 4px 18px}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(32px,8vw,48px);letter-spacing:-.07em}h2{font-size:21px}small,.muted{color:#496255}.eyebrow{font-weight:800;letter-spacing:.15em;color:#306446;margin-bottom:7px}section{padding:20px;margin-bottom:13px;border:1px solid #cfdbcd;border-radius:16px;background:white}.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}label{display:grid;gap:6px;font-weight:700;min-width:0}input,select,button,textarea{font:inherit;color:inherit;border:1px solid #9fb4a3;border-radius:8px;background:#fff;padding:10px;width:100%;min-width:0}button{cursor:pointer;font-weight:700}.results{color:#fff;background:#143b29;border-color:#143b29}.results .muted{color:#d0e5d4}output{display:block;font-size:clamp(27px,7vw,39px);font-weight:800;margin-bottom:8px}.choices{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.choices button{width:auto}ol{padding-left:25px;margin:10px 0}li{margin:4px 0}summary{cursor:pointer;font-weight:700}details .grid{margin-top:13px}textarea{margin-top:10px}[hidden]{display:none!important}footer{margin:10px 5px}@media(max-width:360px){.grid{grid-template-columns:1fr}section{padding:15px}}</style>
+<main><header><p class="eyebrow">GOLF · ROUND SPLIT</p><h1>라운드 계산서</h1><p class="muted">그린피와 공통 비용을 넣으면 일행별 부담금이 나와요.</p></header>
+<section><h2>1. 라운드 비용</h2><div class="grid"><label>인원<select id="n"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label><label>그린피 · 1인 (원)<input id="green" inputmode="numeric" placeholder="0" maxlength="10"></label><label>카트비 · 전체 (원)<input id="cart" inputmode="numeric" placeholder="0" maxlength="10"></label><label>캐디피 · 전체 (원)<input id="caddie" inputmode="numeric" placeholder="0" maxlength="10"></label><label>식사비 · 전체 (원)<input id="meal" inputmode="numeric" placeholder="0" maxlength="10"></label><label>기타 · 전체 (원)<input id="other" inputmode="numeric" placeholder="0" maxlength="10"></label></div><div class="choices"><button id="example">예시 채우기</button><button id="reset">초기화</button></div><p id="error" role="status" hidden></p></section>
+<section><details><summary>2. 이미 결제한 금액 입력 · 선택</summary><p class="muted">각자 실제로 낸 총액을 입력하세요. 빈칸은 0원으로 계산해요.</p><div class="grid" id="paid"></div></details></section>
+<section class="results"><h2>3. 정산 결과</h2><p class="muted">라운드 총액</p><output id="total">0원</output><p id="summary"></p><ol id="shares"></ol><p id="outstanding"></p><small class="muted">나누고 남은 1원씩은 번호가 앞선 사람부터 부담합니다.</small><div class="choices"><button id="copy">결과 복사</button></div><p id="notice" role="status"></p><textarea id="fallback" hidden readonly aria-label="복사용 정산 결과"></textarea></section>
+<footer><small>입력값은 이 화면에서만 계산되며 저장하거나 전송하지 않습니다.</small></footer></main>
+<script>
+const $=id=>document.getElementById(id), fields=['green','cart','caddie','meal','other'];
+const won=v=>v.toLocaleString('ko-KR')+'원';
+function parse(s){const t=s.trim().replaceAll(',','');return t===''?0:/^\d{1,10}$/.test(t)?Number(t):NaN}
+function split(n,green,shared){const base=Math.floor(shared/n), rest=shared%n;return Array.from({length:n},(_,i)=>green+base+(i<rest?1:0))}
+let clipboard='';
+function render(){
+ const n=Number($('n').value), a=fields.map(k=>parse($(k).value)), ps=[...$('paid').querySelectorAll('input')], paid=ps.map(e=>parse(e.value)), has=ps.some(e=>e.value.trim());
+ const invalid=a.concat(paid).some(Number.isNaN);
+ $('error').hidden=!invalid;$('error').textContent=invalid?'금액에는 0 이상의 정수만 입력하세요.':'';
+ $('copy').disabled=invalid;
+ $('fallback').hidden=true;$('notice').textContent='';
+ if(invalid){$('total').textContent='—';$('summary').textContent='입력값을 확인하면 정산 결과가 표시됩니다.';$('shares').replaceChildren();$('outstanding').textContent='';return}
+ const dues=split(n,a[0],a.slice(1).reduce((x,y)=>x+y,0)), total=dues.reduce((x,y)=>x+y,0);
+ $('total').textContent=won(total);$('summary').textContent=dues[0]===dues[n-1]?'1인 부담 '+won(dues[0]):'1인 부담 '+won(dues[n-1])+'~'+won(dues[0]);
+ const lines=dues.map((d,i)=>{const diff=d-paid[i];return (i+1)+'번: '+won(d)+(has?' · '+(diff>0?'추가 부담 '+won(diff):diff<0?'돌려받을 금액 '+won(-diff):'정산 완료'):'')});
+ $('shares').replaceChildren(...lines.map(s=>Object.assign(document.createElement('li'),{textContent:s})));
+ const balance=total-paid.reduce((x,y)=>x+y,0);$('outstanding').textContent=!has?'':balance>0?'전체 결제 부족액 '+won(balance)+' · 미결제 비용이 있는지 확인하세요.':balance<0?'전체 입력 결제액이 비용보다 '+won(-balance)+' 많습니다.':'전체 입력 결제액과 비용이 일치합니다.';
+ clipboard=['골프 라운드 정산 · '+n+'명','총액 '+won(total),...lines,$('outstanding').textContent].filter(Boolean).join('\n')
+}
+function resize(){const p=$('paid'),saved=[...p.querySelectorAll('input')].map(e=>e.value);p.replaceChildren();for(let i=0;i<Number($('n').value);i++){const l=document.createElement('label');l.append((i+1)+'번 결제 (원)');const e=document.createElement('input');Object.assign(e,{inputMode:'numeric',placeholder:'0',maxLength:10,value:saved[i]||''});l.append(e);p.append(l)}render()}
+$('n').addEventListener('change',resize);document.querySelector('main').addEventListener('input',e=>{if(e.target.matches('input'))render()});
+$('example').onclick=()=>{$('n').value='4';[140000,100000,150000,82003,0].forEach((x,i)=>$(fields[i]).value=x);$('paid').replaceChildren();resize()};
+$('reset').onclick=()=>{$('n').value='4';fields.forEach(f=>$(f).value='');$('paid').replaceChildren();resize()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(clipboard);$('notice').textContent='정산 결과를 복사했어요.'}catch{$('fallback').value=clipboard;$('fallback').hidden=false;$('fallback').select();$('notice').textContent='아래 내용을 선택해 복사하세요.'}};
+resize();
+</script></html>
